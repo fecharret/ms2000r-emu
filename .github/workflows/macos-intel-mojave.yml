@@ -15,7 +15,7 @@ jobs:
       matrix:
         variant: [ avx2, no-avx2 ]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Tools
         run: brew install ninja || true
@@ -79,8 +79,12 @@ jobs:
              (or pick the folder in the plugin's Settings).
           4. Restart Logic. If it does not appear, Logic Pro > Preferences > Plug-in Manager > Reset & Rescan Selection.
           EOF
+          mv out MS2000R-${{ matrix.variant }} && mkdir out && mv MS2000R-${{ matrix.variant }} out/
 
-      - uses: actions/upload-artifact@v4
+          # ditto keeps the executable bits and code signatures (the artifact zip alone would drop them)
+          ditto -c -k --keepParent "out/MS2000R-${{ matrix.variant }}" "MS2000R-macOS-Intel-Mojave-${{ matrix.variant }}.zip"
+
+      - uses: actions/upload-artifact@v5
         with:
           name: MS2000R-macOS-Intel-Mojave-${{ matrix.variant }}
-          path: out/
+          path: MS2000R-macOS-Intel-Mojave-${{ matrix.variant }}.zip
