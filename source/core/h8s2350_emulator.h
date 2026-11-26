@@ -19,9 +19,9 @@
 #include <mutex>          // BUG108: MIDI IN from the host thread
 #include <deque>
 #include <atomic>         // GUI-2: panel switches from the GUI thread
-#if defined(__x86_64__) || defined(_M_X64)
+#if (defined(__x86_64__) && defined(__AVX2__)) || defined(_M_X64)
 #include <immintrin.h>  // Add SIMD support
-#define MS2K_HAVE_AVX2 1   // MAC-1: arm64 builds take the scalar paths
+#define MS2K_HAVE_AVX2 1   // MAC-1: arm64 builds take the scalar paths (MAC-MOJAVE: so do x86-64 builds without -mavx2)
 #endif
 #include "h8s2350_memory_map.h"
 #include "h8s2350_interrupt_system.h"

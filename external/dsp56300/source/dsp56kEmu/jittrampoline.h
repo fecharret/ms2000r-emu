@@ -3,7 +3,11 @@
 #include <cstdint>
 #include <vector>
 #include <cstdio>
+#ifdef _MSC_VER
 #include <intrin.h>
+#elif !defined(_ReturnAddress)
+#define _ReturnAddress() __builtin_return_address(0)   // MAC-MOJAVE: MSVC intrinsic, used by two diagnostics
+#endif
 
 #include "jitasmjithelpers.h"
 #include "jittypes.h"

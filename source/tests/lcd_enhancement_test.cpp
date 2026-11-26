@@ -3,7 +3,7 @@
 #include "../core/lcd_gui.h"
 #include <iostream>
 #include <fstream>
-#include <filesystem>
+#include "core/ms2k_filesystem.h"
 
 int main() {
     std::cout << "fw14.txt LCD Enhancement Widget Test\n";
@@ -126,11 +126,11 @@ int main() {
     int filesCreated = 0;
     for (const auto& filename : testFilenames) {
         std::string textFilename = filename + ".txt";
-        if (std::filesystem::exists(textFilename)) {
+        if (ms2k_fs::exists(textFilename)) {
             filesCreated++;
             
             // Check file size
-            auto fileSize = std::filesystem::file_size(textFilename);
+            auto fileSize = ms2k_fs::file_size(textFilename);
             std::cout << "  " << textFilename << " - " << fileSize << " bytes\n";
         }
     }

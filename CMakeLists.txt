@@ -22,6 +22,24 @@ if(APPLE)
 endif()
 add_compile_definitions(MS2K_VERSION="${PROJECT_VERSION}")   # PUBLIC-1b: shown in the GUI title and the plugin
 
+# MAC-MOJAVE: Apple's libc++ has std::filesystem only from macOS 10.15. For an older deployment target (Intel Macs on
+# Mojave 10.14, e.g. Logic Pro 10.4/10.5) the header-only ghc::filesystem stands in (source/core/ms2k_filesystem.h).
+set(MS2K_GHC_DEFAULT OFF)
+if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET AND CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 10.15)
+    set(MS2K_GHC_DEFAULT ON)
+endif()
+option(MS2K_GHC_FILESYSTEM "Use ghc::filesystem instead of std::filesystem (macOS < 10.15)" ${MS2K_GHC_DEFAULT})
+if(MS2K_GHC_FILESYSTEM)
+    include(FetchContent)
+    FetchContent_Declare(ghc_filesystem GIT_REPOSITORY https://github.com/gulrak/filesystem.git
+                                        GIT_TAG v1.5.14 GIT_SHALLOW TRUE
+                                        SOURCE_SUBDIR do-not-add)   # header-only: fetch, do not build its tests
+    FetchContent_MakeAvailable(ghc_filesystem)
+    include_directories(${ghc_filesystem_SOURCE_DIR}/include)
+    add_compile_definitions(MS2K_USE_GHC_FILESYSTEM=1)
+    message(STATUS "Using ghc::filesystem (deployment target ${CMAKE_OSX_DEPLOYMENT_TARGET})")
+endif()
+
 # Enable testing support for CTest
 enable_testing()
 
@@ -76,7 +94,10 @@ if(NOT MSVC)
     else()
         set(MS2K_TARGET_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
     endif()
-    if(MS2K_TARGET_ARCH MATCHES "x86_64|AMD64|i[3-6]86")
+    # MAC-MOJAVE: MS2K_X86_AVX2=OFF builds for x86-64 CPUs without AVX2 (Ivy Bridge and older, e.g. 2012 Macs);
+    # the AVX2 intrinsics are then left out (h8s2350_emulator.h) and the DSP JIT picks its instructions at run time.
+    option(MS2K_X86_AVX2 "x86-64: compile with -mavx2 (needs a Haswell / 2013+ CPU)" ON)
+    if(MS2K_TARGET_ARCH MATCHES "x86_64|AMD64|i[3-6]86" AND MS2K_X86_AVX2)
         add_compile_options(-mavx2)
     endif()
 endif()
