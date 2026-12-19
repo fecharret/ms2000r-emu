@@ -4,10 +4,9 @@ name: macOS Universal installer (Intel + Apple Silicon) - AU + VST3
 # build:      Apple Silicon runner, builds and checks both chips, auval on the Apple Silicon part
 # test-intel: Intel runner, installs the .pkg itself and runs auval on the Intel part
 # publish:    a GitHub Release with the .dmg (and the .dmg on the "dist" branch)
+# Runs ONLY when started by hand (Actions > this workflow > Run workflow). Pushing never starts a build.
 on:
   workflow_dispatch:
-  push:
-    branches: [ studio-universal ]
 
 env:
   NAME: "MS-2000R Emulation"
