@@ -1,0 +1,51 @@
+MS-2000R Emulation - macOS installer
+====================================
+
+Works on every Mac: Intel and Apple Silicon (M1 and newer), macOS 10.15 Catalina or newer.
+Installs the Audio Unit (Logic Pro, GarageBand, MainStage) and the VST3 (Ableton Live, Cubase, Bitwig...).
+
+
+1. INSTALL
+----------
+Double-click "Install MS-2000R Emulation.pkg" and follow the steps.
+
+The installer is not signed by Apple, so the first time macOS may block it:
+  - macOS 15 Sequoia and newer: click Done, open System Settings > Privacy & Security,
+    scroll down, click "Open Anyway" next to the installer, and confirm.
+  - Older macOS: right-click (or Control-click) the .pkg > Open > Open.
+
+It installs to:
+  /Library/Audio/Plug-Ins/Components/MS2000R.component
+  /Library/Audio/Plug-Ins/VST3/MS2000R.vst3
+Older copies in your own Library (~/Library/Audio/Plug-Ins) are removed so the DAW does not see two.
+
+
+2. ROMS (needed once per Mac)
+-----------------------------
+The plugin has no firmware inside. Put the dumps from your own KORG MS2000R in:
+  Documents/MS2000R/
+     flash.bin           the main flash (1 MB)                   - required
+     boot-362.bin        the DSP56362 boot ROM (768 bytes)        - required (no sound without it)
+     hd44780_a00.bin     the LCD character ROM (4096 bytes)       - optional
+Or pick another folder in the plugin's Settings.
+Never use MS2000B / MS2000BR dumps.
+
+
+3. OPEN YOUR DAW
+----------------
+Quit the DAW if it was open and start it again.
+In Logic: the instrument is under AU Instruments > MS-2000R Emulation > MS2000R.
+If it does not show up: Logic Pro > Settings (Preferences) > Plug-in Manager >
+select MS-2000R Emulation > "Reset & Rescan Selection".
+
+
+SETTINGS
+--------
+"Knobs show the program" is On by default: the panel knobs jump to the values of each preset.
+Turn it off in the plugin's Settings to leave the knobs where you put them, as on the hardware.
+A Mac that has already run an earlier build keeps the choice it saved; switch it on once there.
+
+
+UNINSTALL
+---------
+Delete the two files listed under INSTALL (Finder > Go > Go to Folder... > /Library/Audio/Plug-Ins).

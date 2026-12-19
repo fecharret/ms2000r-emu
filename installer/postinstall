@@ -1,0 +1,10 @@
+#!/bin/bash
+# MS-2000R Emulation installer: remove per-user copies (an earlier manual install in ~/Library) so the DAW
+# does not see the plugin twice, then make macOS re-read the Audio Units.
+U="$(stat -f %Su /dev/console 2>/dev/null)"
+if [ -n "$U" ] && [ "$U" != "root" ]; then
+  rm -rf "/Users/$U/Library/Audio/Plug-Ins/Components/MS2000R.component"
+  rm -rf "/Users/$U/Library/Audio/Plug-Ins/VST3/MS2000R.vst3"
+fi
+killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
+exit 0

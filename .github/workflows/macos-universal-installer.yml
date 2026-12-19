@@ -1,0 +1,161 @@
+name: macOS Universal installer (Intel + Apple Silicon) - AU + VST3
+
+# One Universal build (arm64 + x86_64, macOS 10.15+) packed as a .pkg inside a .dmg.
+# build:      Apple Silicon runner, builds and checks both chips, auval on the Apple Silicon part
+# test-intel: Intel runner, installs the .pkg itself and runs auval on the Intel part
+# publish:    a GitHub Release with the .dmg (and the .dmg on the "dist" branch)
+on:
+  workflow_dispatch:
+  push:
+    branches: [ studio-universal ]
+
+env:
+  NAME: "MS-2000R Emulation"
+  MIN_OS: "10.15"
+
+jobs:
+  build:
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: v
+        run: echo "version=$(grep -m1 -oE 'project\(KorgMS2000 VERSION [0-9.]+' CMakeLists.txt | awk '{print $3}')" >> "$GITHUB_OUTPUT"
+
+      - name: Tools
+        run: brew install ninja || true
+
+      - name: Configure (Universal)
+        run: |
+          cmake -S . -B build.nosync -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMS2K_BUILD_VST3=ON \
+            -DMS2K_MAC_GUI=OFF \
+            "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN_OS \
+            -DMS2K_X86_AVX2=OFF
+
+      - name: Build
+        run: cmake --build build.nosync --target MS2000R_Shim MS2000R_AUShim
+
+      - name: Check both chips in every binary (Intel from 10.15, Apple Silicon from 11.0)
+        run: |
+          set -e
+          bad=0
+          for f in build.nosync/AU_multi/MS2000R.component/Contents/MacOS/MS2000R \
+                   build.nosync/AU_multi/MS2000R.component/Contents/Resources/MS2000R_engine \
+                   build.nosync/VST3_multi/MS2000R.vst3/Contents/MacOS/MS2000R \
+                   build.nosync/VST3_multi/MS2000R.vst3/Contents/Resources/MS2000R_engine; do
+            lipo "$f" -verify_arch arm64 x86_64 || bad=1
+            for a in x86_64 arm64; do
+              m=$(otool -arch $a -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b&&$1=="minos"{print $2; exit}')
+              echo "$f [$a] minos=$m"
+              if [ "$a" = x86_64 ] && [ "$m" != "$MIN_OS" ]; then bad=1; fi
+              if [ "$a" = arm64 ] && [ "$m" != "11.0" ]; then bad=1; fi
+            done
+            codesign --verify "$f" 2>/dev/null || true
+          done
+          codesign --verify --deep --strict build.nosync/AU_multi/MS2000R.component
+          codesign --verify --deep --strict build.nosync/VST3_multi/MS2000R.vst3
+          exit $bad
+
+      - name: auval (Apple Silicon part)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R build.nosync/AU_multi/MS2000R.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 3
+          auval -v aumu Ms2r Msem | tee auval-arm64.txt
+          grep -q "AU VALIDATION SUCCEEDED" auval-arm64.txt
+          grep -m1 "MS-2000R Emulation" auval-arm64.txt
+
+      - name: Installer (.pkg in .dmg)
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          set -e
+          S=stage; rm -rf $S; mkdir -p $S/au $S/vst3 $S/scripts $S/dmg
+          ditto build.nosync/AU_multi/MS2000R.component $S/au/MS2000R.component
+          ditto build.nosync/VST3_multi/MS2000R.vst3 $S/vst3/MS2000R.vst3
+          cp installer/postinstall $S/scripts/postinstall && chmod +x $S/scripts/postinstall
+          for k in au vst3; do
+            pkgbuild --analyze --root $S/$k $S/$k.plist
+            plutil -replace 0.BundleIsRelocatable -bool NO $S/$k.plist
+          done
+          pkgbuild --root $S/au   --component-plist $S/au.plist   --install-location /Library/Audio/Plug-Ins/Components \
+                   --scripts $S/scripts --identifier io.github.ms2000r-emu.au   --version "$V" $S/au.pkg
+          pkgbuild --root $S/vst3 --component-plist $S/vst3.plist --install-location /Library/Audio/Plug-Ins/VST3 \
+                   --identifier io.github.ms2000r-emu.vst3 --version "$V" $S/vst3.pkg
+          cat > $S/dist.xml <<EOX
+          <?xml version="1.0" encoding="utf-8"?>
+          <installer-gui-script minSpecVersion="2">
+            <title>$NAME $V</title>
+            <allowed-os-versions><os-version min="$MIN_OS"/></allowed-os-versions>
+            <options customize="never" require-scripts="false" hostArchitectures="x86_64,arm64"/>
+            <choices-outline><line choice="default"><line choice="au"/><line choice="vst3"/></line></choices-outline>
+            <choice id="default"/>
+            <choice id="au" visible="false"><pkg-ref id="io.github.ms2000r-emu.au"/></choice>
+            <choice id="vst3" visible="false"><pkg-ref id="io.github.ms2000r-emu.vst3"/></choice>
+            <pkg-ref id="io.github.ms2000r-emu.au" version="$V" onConclusion="none">au.pkg</pkg-ref>
+            <pkg-ref id="io.github.ms2000r-emu.vst3" version="$V" onConclusion="none">vst3.pkg</pkg-ref>
+          </installer-gui-script>
+          EOX
+          productbuild --distribution $S/dist.xml --package-path $S "$S/dmg/Install $NAME.pkg"
+          cp "installer/Read Me First.txt" "$S/dmg/Read Me First.txt"
+          DMG="MS-2000R-Emulation-v$V-macOS-Universal.dmg"
+          hdiutil create -volname "$NAME $V" -srcfolder $S/dmg -ov -format UDZO "$DMG"
+          ls -la "$DMG"; shasum -a 256 "$DMG" | tee "$DMG.sha256"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dmg
+          path: MS-2000R-Emulation-*.dmg*
+
+  test-intel:
+    needs: build
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: dmg
+      - name: Install the .pkg and run auval (Intel part)
+        run: |
+          set -e
+          DMG=$(ls MS-2000R-Emulation-*.dmg)
+          hdiutil attach "$DMG" -mountpoint /tmp/ms2k -nobrowse
+          sudo installer -pkg "/tmp/ms2k/Install MS-2000R Emulation.pkg" -target /
+          hdiutil detach /tmp/ms2k
+          ls -la /Library/Audio/Plug-Ins/Components/MS2000R.component/Contents/MacOS /Library/Audio/Plug-Ins/VST3/MS2000R.vst3/Contents/MacOS
+          killall -9 AudioComponentRegistrar || true
+          sleep 3
+          auval -v aumu Ms2r Msem | tee auval-x86_64.txt
+          grep -q "AU VALIDATION SUCCEEDED" auval-x86_64.txt
+
+  publish:
+    needs: [ build, test-intel ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: dmg
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ needs.build.outputs.version }}-studio
+        run: |
+          gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "MS-2000R Emulation ${{ needs.build.outputs.version }} - macOS Universal" \
+            --notes "Universal installer (Intel + Apple Silicon, macOS 10.15+): AU + VST3. Built from $GITHUB_SHA." \
+            MS-2000R-Emulation-*.dmg MS-2000R-Emulation-*.dmg.sha256
+      - name: The .dmg on the dist branch
+        run: |
+          mkdir dist && mv MS-2000R-Emulation-*.dmg* dist/ && cd dist
+          git init -q -b dist
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "macOS Universal installer from $GITHUB_SHA"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/$GITHUB_REPOSITORY" dist

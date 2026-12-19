@@ -6,7 +6,7 @@ else()
 endif()
 # MS2000R VST3 (phase 1; phase 2 = VST3-2: the vector panel editor, state in the project). Built only with -DMS2K_BUILD_VST3=ON, in its own build folder (build_vst).
 juce_add_plugin(MS2000R_VST
-    COMPANY_NAME "MS2000 emulation project"
+    COMPANY_NAME "MS-2000R Emulation"
     PRODUCT_NAME "MS2000R"
     PLUGIN_MANUFACTURER_CODE Msem
     PLUGIN_CODE Ms2r
@@ -41,7 +41,7 @@ target_link_libraries(MS2000R_HostTest PRIVATE juce::juce_audio_processors juce:
 
 # FLASHDUMP-1 (2026-10-08): MS2000 Flash Tool - installs unknown-technologies' flash-dump update and reads the 1 MB
 # flash of a real MS2000 / MS2000R over MIDI (source/tools/flashdump, protocol in ms2k_ipl, tested by ipl_e2e).
-juce_add_gui_app(MS2000FlashTool PRODUCT_NAME "MS2000 Flash Tool" COMPANY_NAME "MS2000 emulation project")
+juce_add_gui_app(MS2000FlashTool PRODUCT_NAME "MS2000 Flash Tool" COMPANY_NAME "MS-2000R Emulation")
 juce_generate_juce_header(MS2000FlashTool)
 target_sources(MS2000FlashTool PRIVATE ${CMAKE_SOURCE_DIR}/source/tools/flashdump/FlashToolApp.cpp)
 target_include_directories(MS2000FlashTool PRIVATE ${CMAKE_SOURCE_DIR}/source)
